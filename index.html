@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>Pulse Arena — Red vs Blue</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js" defer></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <div id="hit-flash"></div>
+    <div id="crosshair"><span class="dot"></span></div>
+    <div id="hit-marker"></div>
+
+    <header class="hud-top">
+      <div class="score-pill">
+        <div class="team-score red">
+          <span class="flag-dot" id="red-flag-state" title="Red Flag"></span>
+          <span class="label">RED</span>
+          <strong id="score-red">0</strong>
+        </div>
+        <div id="match-timer">05:00</div>
+        <div class="team-score blue">
+          <strong id="score-blue">0</strong>
+          <span class="label">BLUE</span>
+          <span class="flag-dot" id="blue-flag-state" title="Blue Flag"></span>
+        </div>
+      </div>
+
+      <div class="hud-meta">
+        <span id="room-badge" class="pill">SOLO</span>
+        <span id="ai-status-pill" class="pill">AI: Built-in</span>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-copy-link" class="icon-btn" title="Copy invite link">Share</button>
+        <button id="btn-touch-toggle" class="icon-btn" title="Toggle touch controls">Touch</button>
+        <button id="btn-mute" class="icon-btn" title="Mute audio">SFX</button>
+        <button id="btn-pause" class="icon-btn" title="Pause / Menu">Menu</button>
+      </div>
+    </header>
+
+    <div id="callout-banner" class="hidden"></div>
+    <div id="tag-feed"></div>
+
+    <canvas id="minimap" width="140" height="140"></canvas>
+
+    <div class="shield-panel">
+      <div class="shield-label">
+        <span>SHIELD</span>
+        <span id="shield-text">100%</span>
+      </div>
+      <div class="shield-track"><div id="shield-bar"></div></div>
+      <div id="carrying-badge" class="hidden">CARRYING ENEMY FLAG — RETURN TO BASE!</div>
+    </div>
+
+    <div id="respawn-overlay" class="hidden">
+      <div class="respawn-card">
+        <h2>SHIELD DOWN</h2>
+        <p>Teleporting to base in <strong id="respawn-timer">3.0</strong>s</p>
+      </div>
+    </div>
+
+    <!-- Unified Touch Controls -->
+    <div id="touch-controls" class="hidden">
+      <div id="joy-zone">
+        <div id="joy-base">
+          <div id="joy-knob"></div>
+        </div>
+      </div>
+      <div id="look-zone"></div>
+      <div class="touch-buttons">
+        <button id="btn-autofire" class="touch-btn small">AUTO</button>
+        <button id="btn-sprint" class="touch-btn small">RUN</button>
+        <button id="btn-jump" class="touch-btn">JUMP</button>
+        <button id="btn-fire" class="touch-btn fire">FIRE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lobby Modal -->
+  <div id="lobby" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="brand">
+        <span class="red-text">RED</span>
+        <span class="vs">VS</span>
+        <span class="blue-text">BLUE</span>
+        <h1>PULSE ARENA</h1>
+        <p class="subtitle">3D Capture the Flag · Serverless WebRTC · Optional Local Ollama Bots</p>
+      </div>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>Callsign</span>
+          <input id="inp-name" type="text" maxlength="16" placeholder="Player" />
+        </label>
+        <label class="field">
+          <span>Team</span>
+          <select id="sel-team">
+            <option value="auto">Auto Balance</option>
+            <option value="red">Red Team</option>
+            <option value="blue">Blue Team</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>Team Size (Bots fill empty slots)</span>
+          <select id="sel-team-size">
+            <option value="2">2 v 2</option>
+            <option value="3" selected>3 v 3</option>
+            <option value="4">4 v 4</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Room Code (to join a friend)</span>
+          <input id="inp-room" type="text" maxlength="8" placeholder="ABCDE" autocapitalize="characters" />
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button id="btn-solo" class="btn primary">Play Solo (vs Bots)</button>
+        <button id="btn-host" class="btn accent">Host Multiplayer</button>
+        <button id="btn-join" class="btn secondary">Join Room</button>
+      </div>
+
+      <details class="ollama-box">
+        <summary>Ollama AI Bot Commander (optional local LLM)</summary>
+        <div class="ollama-inner">
+          <label class="toggle-line">
+            <input id="chk-ollama" type="checkbox" checked />
+            <span>Use local Ollama when available (auto-fallback to built-in AI)</span>
+          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span>Ollama URL</span>
+              <input id="inp-ollama-url" type="text" value="http://localhost:11434" />
+            </label>
+            <label class="field">
+              <span>Model Tag</span>
+              <input id="inp-ollama-model" type="text" list="ollama-models-list" value="llama3.2:1b" />
+              <datalist id="ollama-models-list">
+                <option value="llama3.2:1b"></option>
+                <option value="llama3.2:3b"></option>
+                <option value="lfm3:1.7b"></option>
+              </datalist>
+            </label>
+          </div>
+          <div class="ollama-actions">
+            <button id="btn-ollama-test" type="button" class="btn secondary small">Test Ollama</button>
+            <span id="ollama-test-status" class="muted">Not tested yet</span>
+          </div>
+        </div>
+      </details>
+
+      <div class="controls-hint">
+        <strong>Keyboard:</strong> WASD / Arrows · Mouse (click canvas to lock) · Space Jump · Shift Sprint · Click / F Fire<br />
+        <strong>Touch:</strong> Left Thumbstick Move · Drag Right Side Look · Fire / Jump / Auto-Fire Buttons
+      </div>
+
+      <div id="lobby-status" class="status-line"></div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="pause-overlay" class="modal-backdrop hidden">
+    <div class="modal-card compact">
+      <h2>PAUSED</h2>
+      <p class="muted">Click Resume to jump back into the arena.</p>
+      <div class="btn-row">
+        <button id="btn-resume" class="btn primary">Resume</button>
+        <button id="btn-leave" class="btn secondary">Return to Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match End Overlay -->
+  <div id="end-overlay" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 id="end-title">MATCH OVER</h2>
+      <p id="end-score" class="subtitle"></p>
+      <div class="table-wrap">
+        <table id="end-stats">
+          <thead>
+            <tr><th>Player</th><th>Team</th><th>Tags</th><th>Captures</th><th>Returns</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="btn-row">
+        <button id="btn-rematch" class="btn primary">Rematch</button>
+        <button id="btn-lobby" class="btn secondary">Back to Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
